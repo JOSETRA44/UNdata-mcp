@@ -1,7 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 
 from ..client import UNdataClient
-from ..formatters import parse_csv_data
+from ..services import query as query_service
 
 
 def register_query_tools(mcp: FastMCP, client: UNdataClient) -> None:
@@ -25,22 +25,6 @@ def register_query_tools(mcp: FastMCP, client: UNdataClient) -> None:
         end_year: str | None = None,
         limit: int = 200,
     ) -> dict:
-        """
-        flow_ref: dataflow ID, e.g. 'DF_UNDATA_WDI'
-        key: SDMX dimension key, e.g. 'A..PER'
-        start_year: e.g. '2020'
-        end_year: e.g. '2023'
-        limit: max rows to return (default: 200, max suggested: 500)
-        """
-        text = await client.query_data(flow_ref, key, start_year, end_year)
-        rows = parse_csv_data(text)
-
-        return {
-            "flow_ref": flow_ref,
-            "key": key,
-            "period": f"{start_year or 'all'}–{end_year or 'all'}",
-            "total_rows": len(rows),
-            "returned_rows": min(len(rows), limit),
-            "rows": rows[:limit],
-            "truncated": len(rows) > limit,
-        }
+        return await query_service.run_query(
+            client, flow_ref, key, start_year, end_year, limit
+        )

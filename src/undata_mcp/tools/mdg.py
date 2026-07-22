@@ -1,9 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 
 from ..client import UNdataClient
-from ..formatters import parse_csv_data, format_mdg_data
-
-_FLOW = "DF_UNDATA_MDG"
+from ..services import mdg as mdg_service
 
 
 def register_mdg_tools(mcp: FastMCP, client: UNdataClient) -> None:
@@ -21,22 +19,4 @@ def register_mdg_tools(mcp: FastMCP, client: UNdataClient) -> None:
         start_year: str | None = None,
         end_year: str | None = None,
     ) -> dict:
-        """
-        country: ISO-3 code, e.g. 'PER'
-        start_year: e.g. '2000' (optional, data starts at 2000)
-        end_year: e.g. '2020' (optional, data ends at 2020)
-        """
-        # MDG key format: FREQ.SERIES.UNIT.LOCATION.AGE_GROUP.SEX.REF_AREA.SOURCE_TYPE
-        # Leave all dimensions blank except REF_AREA (position 7, 1-indexed)
-        key = f"......{country.upper()}.."
-        text = await client.query_data(_FLOW, key, start_year, end_year)
-        rows = parse_csv_data(text)
-        result = format_mdg_data(rows)
-        result["country"] = country.upper()
-        result["dataflow"] = _FLOW
-        if not rows:
-            result["note"] = (
-                f"No MDG data returned for country='{country.upper()}'. "
-                "Verify the ISO-3 code. MDG data spans 2000-2020."
-            )
-        return result
+        return await mdg_service.get_mdg_data(client, country, start_year, end_year)

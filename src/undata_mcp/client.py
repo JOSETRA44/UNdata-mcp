@@ -1,18 +1,33 @@
 import asyncio
-from datetime import datetime, timedelta
 
 import httpx
 
+from .cache import CacheBackend, MemoryCache, build_cache
 from .config import UNdataSettings
 from .exceptions import UNdataAPIError, UNdataTimeoutError
 
-_cache: dict[str, dict] = {}
-
 
 class UNdataClient:
-    def __init__(self, settings: UNdataSettings) -> None:
+    """Async HTTP client for the UNdata SDMX REST API.
+
+    Caching is delegated to an injected ``CacheBackend`` so the same client
+    works with an in-memory cache (MCP server) or a disk cache (CLI) unchanged.
+    """
+
+    def __init__(
+        self,
+        settings: UNdataSettings,
+        cache: CacheBackend | None = None,
+    ) -> None:
         self._settings = settings
         self._http: httpx.AsyncClient | None = None
+        self._cache: CacheBackend = cache or MemoryCache()
+
+    @classmethod
+    def from_settings(cls, settings: UNdataSettings) -> "UNdataClient":
+        """Build a client with the cache backend named in ``settings``."""
+        cache = build_cache(settings.cache_backend, settings.cache_dir)
+        return cls(settings, cache)
 
     async def __aenter__(self) -> "UNdataClient":
         self._http = httpx.AsyncClient(
@@ -27,30 +42,13 @@ class UNdataClient:
             await self._http.aclose()
 
     # ------------------------------------------------------------------
-    # Cache helpers
-    # ------------------------------------------------------------------
-
-    def _cache_get(self, key: str):
-        entry = _cache.get(key)
-        if entry and datetime.now() < entry["expires"]:
-            return entry["data"]
-        return None
-
-    def _cache_set(self, key: str, data) -> None:
-        if self._settings.cache_ttl > 0:
-            _cache[key] = {
-                "data": data,
-                "expires": datetime.now() + timedelta(seconds=self._settings.cache_ttl),
-            }
-
-    # ------------------------------------------------------------------
     # API methods
     # ------------------------------------------------------------------
 
     async def get_dataflows(self) -> dict:
         """GET /dataflow → raw JSON with all available dataflows."""
         cache_key = "dataflows"
-        cached = self._cache_get(cache_key)
+        cached = self._cache.get(cache_key)
         if cached is not None:
             return cached
 
@@ -62,7 +60,7 @@ class UNdataClient:
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    self._cache_set(cache_key, data)
+                    self._cache.set(cache_key, data, self._settings.cache_ttl)
                     return data
                 raise UNdataAPIError(
                     f"HTTP {resp.status_code}: {resp.text[:200]}", resp.status_code
@@ -92,7 +90,7 @@ class UNdataClient:
             params["endPeriod"] = end_period
 
         cache_key = f"data:{flow_ref}:{key}:{start_period}:{end_period}"
-        cached = self._cache_get(cache_key)
+        cached = self._cache.get(cache_key)
         if cached is not None:
             return cached
 
@@ -107,7 +105,7 @@ class UNdataClient:
                 )
                 if resp.status_code == 200:
                     text = resp.text
-                    self._cache_set(cache_key, text)
+                    self._cache.set(cache_key, text, self._settings.cache_ttl)
                     return text
                 if resp.status_code == 500:
                     # SDMX returns 500 for no-data or unsupported key patterns

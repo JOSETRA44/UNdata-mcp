@@ -9,13 +9,15 @@ from .tools.dataflows import register_dataflow_tools
 from .tools.wdi import register_wdi_tools
 from .tools.mdg import register_mdg_tools
 from .tools.query import register_query_tools
+from .tools.compare import register_compare_tools
 from .prompts.analysis import register_prompts
 from .resources.guides import register_resources
 
 
 def create_app() -> FastMCP:
     settings = get_settings()
-    client = UNdataClient(settings)
+    # The MCP server is long-lived, so an in-memory cache is ideal.
+    client = UNdataClient.from_settings(settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -28,6 +30,7 @@ def create_app() -> FastMCP:
     register_wdi_tools(mcp, client)
     register_mdg_tools(mcp, client)
     register_query_tools(mcp, client)
+    register_compare_tools(mcp, client)
     register_prompts(mcp)
     register_resources(mcp)
 
