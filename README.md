@@ -7,12 +7,14 @@ Antigravity). No API key required.
 
 ## Features
 
-- **`undata` CLI** — terminal access with `table` / `json` / `csv` / `parquet` output
+- **`undata` CLI** — terminal access with `table` / `json` / `csv` / `parquet` output, runnable from anywhere
+- **Full CLI ↔ MCP parity**: the 7 tools, 3 prompts, and 3 reference docs are all reachable from both interfaces
 - **7 MCP tools**: list dataflows, WDI data, country profile, series search, MDG data, generic query, multi-country compare
-- **3 prompts**: economic analysis, development goals progress, country comparison
-- **3 resources**: API guide, country codes, WDI series catalog
+- **3 prompts**: economic analysis, development goals progress, country comparison — also via `undata prompt`
+- **3 resources**: API guide, country codes, WDI series catalog — also via `undata guide|countries|catalog`
 - **Disk cache** so repeated research queries are instant across runs
 - **Declarative dataflow registry** — add a dataset with one entry, no new code
+- **Built for humans *and* AIs**: pretty tables + Markdown for people; clean JSON/CSV and `--raw` for agents and pipelines
 
 ## Install (one command)
 
@@ -31,6 +33,10 @@ Or directly:
 ```bash
 uv tool install .             # or:  uv tool install '.[export]'
 ```
+
+After `uv tool install`, both commands live in uv's tool bin (e.g. `~/.local/bin`), which uv puts on
+your PATH — so `undata` and `undata-mcp` run **from any directory**. If your shell can't find them yet,
+run `uv tool update-shell` and reopen the terminal.
 
 Run without installing:
 
@@ -59,11 +65,24 @@ undata compare PER COL --format csv -o out.csv     # export to CSV for analysis
 undata compare PER COL --format parquet -o out.parquet
 
 undata query wdi A..PER --years 2020:2023          # generic SDMX query (alias or id)
+
+# Reference docs (same content the MCP serves as resources)
+undata guide                                       # API guide (Markdown in a terminal, raw when piped)
+undata countries --raw                             # ISO-3 country codes
+undata catalog                                     # common WDI series codes by topic
+
+# Guided analysis prompts (same templates the MCP exposes)
+undata prompt                                      # list prompts
+undata prompt country_economic_analysis -c PER --year 2022
+undata prompt compare_countries -c PER,COL,BRA
+
+undata mcp-config                                  # print an MCP client config snippet
+undata --version
 undata serve                                       # start the MCP server (= undata-mcp)
 ```
 
 Global flags on every data command: `--format table|json|csv|parquet` (default `table`) and
-`--output/-o FILE`.
+`--output/-o FILE`. Reference commands take `--raw` for plain-text (AI/pipeline) output.
 
 ## MCP usage
 

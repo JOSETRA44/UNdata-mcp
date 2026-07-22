@@ -7,6 +7,7 @@ Every command follows the same shape: parse args → call a service function via
 from __future__ import annotations
 
 import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Optional
 
@@ -18,6 +19,8 @@ from typing_extensions import Annotated
 from ..client import UNdataClient
 from ..config import get_settings
 from ..exceptions import UNdataError
+from ..prompt_templates import PROMPTS
+from ..reference import REFERENCES
 from ..registry import DATAFLOWS
 from ..services import compare as compare_service
 from ..services import dataflows as dataflows_service
@@ -27,12 +30,35 @@ from ..services import wdi as wdi_service
 from . import render
 from .render import err_console, output_result
 
+try:
+    __version__ = version("undata-mcp")
+except PackageNotFoundError:  # pragma: no cover - source checkout without install
+    __version__ = "0.0.0+dev"
+
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
     pretty_exceptions_enable=False,  # we render our own clean error messages
     help="UNdata CLI — UN Statistics open data (SDMX) from your terminal.",
 )
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        render.console.print(f"undata {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _root(
+    version_: Annotated[
+        bool,
+        typer.Option(
+            "--version", callback=_version_callback, is_eager=True, help="Show version and exit."
+        ),
+    ] = False,
+) -> None:
+    """UNdata — UN Statistics open data (SDMX) as a CLI and MCP server."""
 
 # Reusable option types -----------------------------------------------------
 
@@ -258,6 +284,114 @@ def datasets() -> None:
     for spec in DATAFLOWS.values():
         table.add_row(spec.id, ", ".join(spec.aliases), spec.description)
     render.console.print(table)
+
+
+def _print_reference(name: str, raw: bool) -> None:
+    ref = REFERENCES[name]
+    text = ref["text"]
+    # Render Markdown for humans at a terminal; emit raw text when piped or for
+    # AI consumption so the content stays clean and parseable.
+    if raw or not render.console.is_terminal or ref["mime"] != "text/markdown":
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    else:
+        from rich.markdown import Markdown
+
+        render.console.print(Markdown(text))
+
+
+RawOpt = Annotated[bool, typer.Option("--raw", help="Emit plain text (no Markdown rendering).")]
+
+
+@app.command()
+def guide(raw: RawOpt = False) -> None:
+    """Show the UNdata API guide (endpoints, key formats, limitations)."""
+    _print_reference("guide", raw)
+
+
+@app.command()
+def countries(raw: RawOpt = False) -> None:
+    """Show ISO-3 country codes used by WDI and MDG."""
+    _print_reference("countries", raw)
+
+
+@app.command()
+def catalog(raw: RawOpt = False) -> None:
+    """Show the common WDI series-code catalog grouped by topic."""
+    _print_reference("catalog", raw)
+
+
+@app.command()
+def prompt(
+    name: Annotated[
+        Optional[str], typer.Argument(help="Prompt name (omit to list them).")
+    ] = None,
+    country: Annotated[
+        Optional[str], typer.Option("--country", "-c", help="ISO-3 code(s); comma-separated for compare.")
+    ] = None,
+    year: Annotated[str, typer.Option("--year", help="Reference year.")] = "2022",
+    focus: Annotated[
+        str, typer.Option("--focus", help="Focus areas (compare_countries).")
+    ] = "gdp poverty health education",
+) -> None:
+    """Print a guided analysis prompt (same templates the MCP exposes).
+
+    Useful for humans and for external AI agents that want the exact workflow.
+    """
+    if name is None:
+        from rich.table import Table
+
+        table = Table(title="Available prompts", header_style="bold cyan")
+        table.add_column("name")
+        table.add_column("description")
+        table.add_column("params")
+        for key, meta in PROMPTS.items():
+            params = ", ".join(f"{k}" for k in meta["params"])
+            table.add_row(key, meta["description"], params)
+        render.console.print(table)
+        return
+
+    meta = PROMPTS.get(name)
+    if meta is None:
+        err_console.print(
+            f"Unknown prompt '{name}'. Available: {', '.join(PROMPTS)}.", markup=False
+        )
+        raise typer.Exit(code=2)
+
+    if country is None:
+        err_console.print(f"Prompt '{name}' needs --country.", markup=False)
+        raise typer.Exit(code=2)
+
+    fn = meta["fn"]
+    if name == "country_economic_analysis":
+        text = fn(country, year)
+    elif name == "compare_countries":
+        text = fn(country, focus)
+    else:
+        text = fn(country)
+    sys.stdout.write(text + "\n")
+
+
+@app.command(name="mcp-config")
+def mcp_config(
+    directory: Annotated[
+        Optional[str],
+        typer.Option("--directory", help="Project path for the uv --directory form."),
+    ] = None,
+) -> None:
+    """Print an MCP client config snippet for this server (for humans and IDEs)."""
+    import json
+
+    if directory:
+        server = {
+            "command": "uv",
+            "args": ["--directory", directory, "run", "undata-mcp"],
+        }
+    else:
+        # Installed on PATH via `uv tool install .` — no project directory needed.
+        server = {"command": "undata-mcp", "args": []}
+
+    config = {"mcpServers": {"undata": server}}
+    sys.stdout.write(json.dumps(config, indent=2) + "\n")
 
 
 @app.command()
