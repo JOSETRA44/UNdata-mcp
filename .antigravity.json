@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "undata": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "C:\\Users\\USER\\source\\MCPs\\UNdata-mcp",
+        "run",
+        "undata-mcp"
+      ]
+    }
+  }
+}
