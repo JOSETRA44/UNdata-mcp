@@ -1,10 +1,8 @@
 from mcp.server.fastmcp import FastMCP
 
-from ..prompt_templates import (
-    compare_countries as _compare_countries,
-    country_economic_analysis as _country_economic_analysis,
-    development_goals_progress as _development_goals_progress,
-)
+from ..prompt_templates import compare_countries as _compare_countries
+from ..prompt_templates import country_economic_analysis as _country_economic_analysis
+from ..prompt_templates import development_goals_progress as _development_goals_progress
 
 
 def register_prompts(mcp: FastMCP) -> None:

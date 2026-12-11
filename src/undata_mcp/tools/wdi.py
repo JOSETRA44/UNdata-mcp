@@ -45,6 +45,8 @@ def register_wdi_tools(mcp: FastMCP, client: UNdataClient) -> None:
         description=(
             "Search for WDI series codes by keyword to find what indicators are available. "
             "Use keywords like 'gdp', 'poverty', 'education', 'health', 'population', 'inflation'. "
+            "Matches the series code and, for the common series listed in the "
+            "undata://wdi-series-catalog resource, their name and topic. "
             "Returns matching series codes and sample values. "
             "Use the series_code output in undata_get_wdi_data's series_filter parameter."
         ),

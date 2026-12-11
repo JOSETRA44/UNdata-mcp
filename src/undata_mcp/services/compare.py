@@ -10,6 +10,7 @@ from __future__ import annotations
 import anyio
 
 from ..client import UNdataClient
+from ..exceptions import UNdataError
 from ..formatters import parse_csv_data
 from ..registry import DATAFLOWS, build_key
 
@@ -39,9 +40,20 @@ async def compare_countries(
 
     # Fan out one request per country; the shared client's connection pool and
     # cache make this cheap and safe to run concurrently.
-    async with anyio.create_task_group() as tg:
-        for country in codes:
-            tg.start_soon(fetch, country)
+    try:
+        async with anyio.create_task_group() as tg:
+            for country in codes:
+                tg.start_soon(fetch, country)
+    except BaseExceptionGroup as group:
+        # A task group wraps failures in an ExceptionGroup, which would slip
+        # past every ``except UNdataError`` in the CLI and MCP adapters. When
+        # every failure is a UNdata error, re-raise the first one (all countries
+        # hit the same API, so they are almost always the same failure) with the
+        # group as the cause. Anything else is a bug: keep the whole group.
+        undata_errors, others = group.split(UNdataError)
+        if undata_errors is None or others is not None:
+            raise
+        raise _first_leaf(undata_errors) from group
 
     wanted = set(series) if series else None
     comparison: dict[str, dict[str, dict[str, float | None]]] = {}
@@ -66,3 +78,8 @@ async def compare_countries(
         "years_available": sorted(y for y in years if y),
         "comparison": comparison,
     }
+
+
+def _first_leaf(group: BaseExceptionGroup) -> BaseException:
+    first = group.exceptions[0]
+    return _first_leaf(first) if isinstance(first, BaseExceptionGroup) else first

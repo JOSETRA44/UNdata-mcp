@@ -1,14 +1,29 @@
 [project]
 name = "undata-mcp"
 version = "0.2.0"
-description = "MCP server + CLI for the UNdata SDMX API — UN Statistics Division open data"
+description = "MCP server and command-line tool for United Nations open data (UNdata SDMX API): World Development Indicators, MDG and more"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-keywords = ["mcp", "sdmx", "undata", "statistics", "united-nations", "cli", "research"]
-authors = [{ name = "UNdata MCP contributors" }]
+keywords = [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "undata",
+    "united-nations",
+    "sdmx",
+    "world-development-indicators",
+    "open-data",
+    "statistics",
+    "economics",
+    "cli",
+]
+authors = [{ name = "José Gabriel Huanaco Muñoz" }]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
@@ -31,7 +46,10 @@ dependencies = [
 export = ["pyarrow>=16.0.0"]
 
 [project.urls]
-Homepage = "https://data.un.org/Host.aspx?Content=API"
+Homepage = "https://github.com/JOSETRA44/UNdata-mcp"
+Source = "https://github.com/JOSETRA44/UNdata-mcp"
+Issues = "https://github.com/JOSETRA44/UNdata-mcp/issues"
+"UNdata API" = "https://data.un.org/Host.aspx?Content=API"
 
 [project.scripts]
 undata-mcp = "undata_mcp.server:main"
@@ -47,8 +65,33 @@ packages = ["src/undata_mcp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+# Tests marked "live" call the real UNdata API; they are opt-in
+# (`pytest -m live`) so the default suite is offline and deterministic.
+addopts = "-m 'not live'"
+markers = ["live: calls the real UNdata API over the network"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+# Pyflakes/pycodestyle errors, import order, likely bugs (bugbear) and async
+# pitfalls. Pure style rules are left out on purpose.
+select = ["E4", "E7", "E9", "F", "I", "B", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# Optional "export" extra; imported lazily and only for Parquet output.
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "ruff>=0.17.7",
+    "mypy>=2.4.1",
 ]

@@ -34,7 +34,7 @@ def development_goals_progress(country: str) -> str:
     return f"""Analyze {country}'s progress on the Millennium Development Goals using UNdata MDG data.
 
 Steps:
-1. Call `undata_get_mdg_data` for country='{country}' (no year filter — get full 2000-2020 range)
+1. Call `undata_get_mdg_data` for country='{country}' (no year filter — get the full available range)
 2. For each MDG goal area, find the relevant series:
    - Goal 1 (Poverty & Hunger): series starting with '1_'
    - Goal 2 (Education): series starting with '2_'
@@ -87,7 +87,7 @@ PROMPTS: dict[str, dict] = {
     },
     "development_goals_progress": {
         "fn": development_goals_progress,
-        "description": "Analyze a country's MDG progress (2000-2020)",
+        "description": "Analyze a country's MDG progress",
         "params": {"country": "ISO-3 code (required)"},
     },
     "compare_countries": {
