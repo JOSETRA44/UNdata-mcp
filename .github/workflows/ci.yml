@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token: this workflow only checks code, it never writes to the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same uv as the one that wrote uv.lock; bump both together.
+  UV_VERSION: "0.13.14"
+  # Every `uv sync`/`uv run` fails if uv.lock is out of date with pyproject.toml.
+  UV_LOCKED: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync
+      - name: Ruff
+        run: uv run ruff check src tests
+      - name: Mypy
+        run: uv run mypy
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13"]
+        include:
+          # Windows is a supported platform (install.ps1, UTF-8 console fix).
+          - os: windows-latest
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync
+      # Offline suite (tests marked "live" are excluded in pyproject.toml).
+      - run: uv run pytest -ra
+
+  package:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      # PyPI renders README.md as the project page; the MCP Registry looks for
+      # the mcp-name marker there, so the metadata must be valid.
+      - name: Check package metadata
+        run: uvx twine@7.0.0 check --strict dist/*
+
+      - name: Validate server.json against the MCP Registry schema
+        run: |
+          schema="$(jq -r '."$schema"' server.json)"
+          echo "Schema: $schema"
+          uvx check-jsonschema@0.40.0 --schemafile "$schema" server.json
+
+      # Run the offline suite against the built wheel, not the source tree, so
+      # files missing from the package or broken entry points fail here.
+      - name: Test the installed wheel
+        run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/wheel-env"
+          uv export --no-hashes --no-emit-project -o "$RUNNER_TEMP/dev.txt"
+          uv pip install --python "$RUNNER_TEMP/wheel-env" dist/*.whl -r "$RUNNER_TEMP/dev.txt"
+          mv src src.hidden
+          "$RUNNER_TEMP/wheel-env/bin/python" -c "import undata_mcp; print(undata_mcp.__file__)"
+          "$RUNNER_TEMP/wheel-env/bin/undata" --version
+          "$RUNNER_TEMP/wheel-env/bin/undata" datasets
+          "$RUNNER_TEMP/wheel-env/bin/python" -m pytest -ra -p no:cacheprovider
+          mv src.hidden src
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7

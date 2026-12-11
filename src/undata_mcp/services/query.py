@@ -25,7 +25,7 @@ async def run_query(
     text = await client.query_data(resolved_flow, key, start_year, end_year)
     rows = parse_csv_data(text)
 
-    return {
+    result = {
         "flow_ref": resolved_flow,
         "key": key,
         "period": f"{start_year or 'all'}–{end_year or 'all'}",
@@ -34,3 +34,9 @@ async def run_query(
         "rows": rows[:limit],
         "truncated": len(rows) > limit,
     }
+    if not rows:
+        result["note"] = (
+            "No observations matched this key and period "
+            "(UNdata answered 'NoRecordsFound')."
+        )
+    return result

@@ -138,3 +138,123 @@ class TestDataflowsService:
         result = anyio.run(dataflows_service.list_dataflows, client)
         wdi = next(f for f in result["dataflows"] if f["id"] == "DF_UNDATA_WDI")
         assert "World Development Indicators" in wdi["description"]
+
+
+class TestSearchMatchesNames:
+    """The advertised keywords must work, not only fragments of series codes."""
+
+    CSV = """DATAFLOW,FREQ,SERIES,REF_AREA,TIME_PERIOD,OBS_VALUE
+WB:DF_UNDATA_WDI(1.0),A,SE_PRM_ENRR,PER,2022,110.2
+WB:DF_UNDATA_WDI(1.0),A,FP_CPI_TOTL_ZG,PER,2022,7.9
+WB:DF_UNDATA_WDI(1.0),A,SH_DYN_MORT,PER,2022,14.6
+WB:DF_UNDATA_WDI(1.0),A,SI_POV_GINI,PER,2022,40.2
+WB:DF_UNDATA_WDI(1.0),A,ZZ_UNLISTED_CODE,PER,2022,1.0"""
+
+    def _codes(self, keyword):
+        client = FakeClient({"DF_UNDATA_WDI": self.CSV})
+        result = anyio.run(wdi_service.search_wdi_series, client, keyword)
+        return {m["series_code"] for m in result["series"]}, result
+
+    @pytest.mark.parametrize(
+        ("keyword", "expected"),
+        [
+            ("education", "SE_PRM_ENRR"),  # topic
+            ("enrollment", "SE_PRM_ENRR"),  # name
+            ("inflation", "FP_CPI_TOTL_ZG"),  # name
+            ("health", "SH_DYN_MORT"),  # topic
+            ("poverty", "SI_POV_GINI"),  # topic "Poverty & Inequality"
+            ("GINI", "SI_POV_GINI"),  # code, case-insensitive
+            ("unlisted", "ZZ_UNLISTED_CODE"),  # code words for uncatalogued series
+        ],
+    )
+    def test_keyword_finds_series(self, keyword, expected):
+        codes, _ = self._codes(keyword)
+        assert expected in codes
+
+    def test_uses_catalog_name_and_topic(self):
+        _, result = self._codes("inflation")
+        match = result["series"][0]
+        assert match["readable_name"] == "Inflation, consumer prices (annual %)"
+        assert match["topic"] == "Economic"
+
+    def test_no_false_positive(self):
+        codes, result = self._codes("electricity")
+        assert codes == set()
+        assert result["matches_found"] == 0
+
+    def test_empty_keyword_lists_everything(self):
+        codes, _ = self._codes("")
+        assert len(codes) == 5
+
+
+class TestProfileWindow:
+    def test_default_window_follows_current_year(self):
+        import datetime
+
+        client = FakeClient({"DF_UNDATA_WDI": _WDI_CSV})
+        result = anyio.run(
+            lambda: wdi_service.get_country_profile(
+                client, "PER", today=datetime.date(2026, 12, 11)
+            )
+        )
+        assert client.calls[0][2:] == ("2022", "2026")
+        assert result["query_period"] == "2022–2026"
+
+    def test_explicit_year(self):
+        client = FakeClient({"DF_UNDATA_WDI": _WDI_CSV})
+        anyio.run(wdi_service.get_country_profile, client, "PER", "2020")
+        assert client.calls[0][2:] == ("2020", "2020")
+
+
+class TestCompareErrors:
+    """Errors inside the per-country task group must stay typed."""
+
+    def test_server_error_is_not_wrapped_in_exception_group(self):
+        from undata_mcp.exceptions import UNdataServerError
+
+        class FailingClient(FakeClient):
+            async def query_data(self, flow_ref, key, start=None, end=None):
+                raise UNdataServerError("UNdata server error (HTTP 500)", 500)
+
+        with pytest.raises(UNdataServerError):
+            anyio.run(
+                compare_service.compare_countries,
+                FailingClient(),
+                ["PER", "COL", "BRA"],
+                None,
+                None,
+                None,
+            )
+
+    def test_bug_next_to_a_server_error_is_not_hidden(self):
+        from undata_mcp.exceptions import UNdataServerError
+
+        class MixedClient(FakeClient):
+            async def query_data(self, flow_ref, key, start=None, end=None):
+                if "PER" in key:
+                    raise UNdataServerError("UNdata server error (HTTP 500)", 500)
+                raise ZeroDivisionError("bug")
+
+        with pytest.raises(BaseExceptionGroup) as info:
+            anyio.run(
+                compare_service.compare_countries, MixedClient(), ["PER", "COL"], None, None, None
+            )
+        assert info.group_contains(ZeroDivisionError)
+
+    def test_unexpected_errors_are_not_masked(self):
+        class BuggyClient(FakeClient):
+            async def query_data(self, flow_ref, key, start=None, end=None):
+                raise ZeroDivisionError("bug")
+
+        with pytest.raises(BaseExceptionGroup):
+            anyio.run(
+                compare_service.compare_countries, BuggyClient(), ["PER"], None, None, None
+            )
+
+
+class TestQueryNote:
+    def test_empty_result_explains_itself(self):
+        client = FakeClient({})
+        result = anyio.run(query_service.run_query, client, "wdi", "A..ZZZ")
+        assert result["total_rows"] == 0
+        assert "NoRecordsFound" in result["note"]

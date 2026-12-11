@@ -26,6 +26,6 @@ async def get_mdg_data(
     if not rows:
         result["note"] = (
             f"No MDG data returned for country='{country.upper()}'. "
-            "Verify the ISO-3 code. MDG data spans 2000-2020."
+            "Verify the ISO-3 code and the year range."
         )
     return result

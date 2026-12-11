@@ -39,7 +39,7 @@ class TestPrompts:
 class TestContentSharedWithMcp:
     def test_resource_registrar_uses_shared_text(self):
         # The MCP resource module imports the very same constants.
-        from undata_mcp.resources import guides
         from undata_mcp import reference
+        from undata_mcp.resources import guides
 
         assert guides.API_GUIDE is reference.API_GUIDE

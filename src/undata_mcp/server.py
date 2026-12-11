@@ -3,15 +3,15 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-from .config import get_settings
 from .client import UNdataClient
-from .tools.dataflows import register_dataflow_tools
-from .tools.wdi import register_wdi_tools
-from .tools.mdg import register_mdg_tools
-from .tools.query import register_query_tools
-from .tools.compare import register_compare_tools
+from .config import get_settings
 from .prompts.analysis import register_prompts
 from .resources.guides import register_resources
+from .tools.compare import register_compare_tools
+from .tools.dataflows import register_dataflow_tools
+from .tools.mdg import register_mdg_tools
+from .tools.query import register_query_tools
+from .tools.wdi import register_wdi_tools
 
 
 def create_app() -> FastMCP:

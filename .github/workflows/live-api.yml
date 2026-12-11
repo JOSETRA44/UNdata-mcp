@@ -1,0 +1,37 @@
+name: Live UNdata API check
+
+# Contract checks against the real UNdata API (tests marked "live"): registered
+# dataflows still exist, their dimension order still matches UNdata's data
+# structure definitions, and the client can make several requests in a row.
+# Runs weekly and on demand instead of on every push, so an outage on the
+# UNdata side never blocks a pull request. A red run here means UNdata changed
+# or is down; read the log before changing code.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.14"
+  UV_LOCKED: "1"
+
+jobs:
+  live:
+    name: Live API contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync
+      - run: uv run pytest -m live -v -ra --durations=10

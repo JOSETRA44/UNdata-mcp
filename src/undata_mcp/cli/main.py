@@ -6,6 +6,7 @@ Every command follows the same shape: parse args → call a service function via
 
 from __future__ import annotations
 
+import io
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -102,7 +103,7 @@ def run_service(fn, *args, **kwargs):
         return anyio.run(_inner)
     except UNdataError as exc:
         err_console.print(f"UNdata error: {exc}", markup=False)
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from exc
 
 
 def parse_years(years: Optional[str]) -> tuple[Optional[str], Optional[str]]:
@@ -222,7 +223,7 @@ def mdg(
     fmt: FormatOpt = "table",
     output: OutputOpt = None,
 ) -> None:
-    """Millennium Development Goals data for one country (2000-2020)."""
+    """Millennium Development Goals data for one country."""
     _check_format(fmt)
     start, end = parse_years(years)
     data = run_service(mdg_service.get_mdg_data, country, start, end)
@@ -280,9 +281,12 @@ def datasets() -> None:
     table = Table(title="Registered dataflows", header_style="bold cyan")
     table.add_column("id")
     table.add_column("aliases")
+    table.add_column("key dimensions (in order)")
     table.add_column("description")
     for spec in DATAFLOWS.values():
-        table.add_row(spec.id, ", ".join(spec.aliases), spec.description)
+        table.add_row(
+            spec.id, ", ".join(spec.aliases), ".".join(spec.dimensions), spec.description
+        )
     render.console.print(table)
 
 
@@ -350,8 +354,8 @@ def prompt(
         render.console.print(table)
         return
 
-    meta = PROMPTS.get(name)
-    if meta is None:
+    selected = PROMPTS.get(name)
+    if selected is None:
         err_console.print(
             f"Unknown prompt '{name}'. Available: {', '.join(PROMPTS)}.", markup=False
         )
@@ -361,7 +365,7 @@ def prompt(
         err_console.print(f"Prompt '{name}' needs --country.", markup=False)
         raise typer.Exit(code=2)
 
-    fn = meta["fn"]
+    fn = selected["fn"]
     if name == "country_economic_analysis":
         text = fn(country, year)
     elif name == "compare_countries":
@@ -406,16 +410,17 @@ def main() -> None:
     # Windows consoles default to cp1252, which can't encode the box-drawing and
     # arrow characters Rich emits. Force UTF-8 so output never crashes on them.
     for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8")
-        except (AttributeError, ValueError):
-            pass
+        if isinstance(stream, io.TextIOWrapper):
+            try:
+                stream.reconfigure(encoding="utf-8")
+            except ValueError:
+                pass
     load_dotenv()
     try:
         app()
     except (UNdataError, RuntimeError) as exc:
         err_console.print(f"Error: {exc}", markup=False)
-        raise SystemExit(1)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

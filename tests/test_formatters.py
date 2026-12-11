@@ -1,10 +1,11 @@
 import pytest
+
 from undata_mcp.formatters import (
-    parse_csv_data,
     format_dataflows,
+    format_mdg_data,
     format_wdi_data,
     format_wdi_latest,
-    format_mdg_data,
+    parse_csv_data,
 )
 
 _WDI_CSV = """DATAFLOW,FREQ,SERIES,REF_AREA,TIME_PERIOD,OBS_VALUE,UNIT_MULT,UNIT_MEASURE,OBS_STATUS

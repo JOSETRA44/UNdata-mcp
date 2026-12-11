@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import datetime as _dt
+
 from ..client import UNdataClient
 from ..formatters import format_wdi_data, format_wdi_latest, parse_csv_data
+from ..reference import WDI_SERIES_NAMES, WDI_SERIES_TOPICS
 from ..registry import DATAFLOWS, build_key
 
 _SPEC = DATAFLOWS["DF_UNDATA_WDI"]
 _FLOW = _SPEC.id
+
+# Width of the default "latest snapshot" window used by get_country_profile.
+PROFILE_WINDOW_YEARS = 5
 
 
 async def get_wdi_data(
@@ -36,12 +42,20 @@ async def get_country_profile(
     client: UNdataClient,
     country: str,
     year: str | None = None,
+    *,
+    today: _dt.date | None = None,
 ) -> dict:
-    """Latest available value for each WDI indicator within a period."""
+    """Latest available value for each WDI indicator within a period.
+
+    Without ``year`` the period is the last ``PROFILE_WINDOW_YEARS`` calendar
+    years up to the current one. (It used to be hard-coded to 2019-2023, which
+    silently froze the "latest" snapshot in time.)
+    """
     if year:
         start, end = year, year
     else:
-        end, start = "2023", "2019"
+        current = (today or _dt.date.today()).year
+        start, end = str(current - PROFILE_WINDOW_YEARS + 1), str(current)
 
     key = build_key(_SPEC, ref_area=country)
     text = await client.query_data(_FLOW, key, start, end)
@@ -63,12 +77,17 @@ async def search_wdi_series(
     country: str = "PER",
     year: str = "2022",
 ) -> dict:
-    """Find WDI series codes whose name matches ``keyword``."""
+    """Find WDI series available for ``country`` in ``year`` matching ``keyword``.
+
+    The keyword is matched against the series code and, for series in the
+    curated catalog (``reference.WDI_CATALOG``), their name and topic. An empty
+    keyword lists every series returned.
+    """
     key = build_key(_SPEC, ref_area=country)
     text = await client.query_data(_FLOW, key, year, year)
     rows = parse_csv_data(text)
 
-    kw = keyword.lower()
+    kw = keyword.strip().lower()
     matches = []
     seen: set[str] = set()
 
@@ -76,13 +95,21 @@ async def search_wdi_series(
         series = row.get("SERIES", "")
         if series in seen:
             continue
-        readable = series.replace("_", " ").lower()
-        if kw in readable or kw in series.lower():
+        name = WDI_SERIES_NAMES.get(series)
+        topic = WDI_SERIES_TOPICS.get(series, "")
+        # Match the code, its readable form and, for curated series, the
+        # human-readable name and topic. Codes alone never contain words
+        # like "education" or "inflation" (SE_PRM_ENRR, FP_CPI_TOTL_ZG).
+        haystack = " ".join(
+            [series, series.replace("_", " "), name or "", topic]
+        ).lower()
+        if kw in haystack:
             seen.add(series)
             matches.append(
                 {
                     "series_code": series,
-                    "readable_name": series.replace("_", " ").title(),
+                    "readable_name": name or series.replace("_", " ").title(),
+                    "topic": topic,
                     "sample_value": row.get("OBS_VALUE"),
                     "year": row.get("TIME_PERIOD", year),
                 }
