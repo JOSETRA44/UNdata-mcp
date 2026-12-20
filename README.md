@@ -45,17 +45,20 @@ can print the same content (`undata prompt`, `undata guide`, `undata countries`,
 
 ## Install
 
-The package is **not on PyPI yet**, so install it from GitHub. You need
+Install it from [PyPI](https://pypi.org/project/undata-mcp/). You need
 [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer (uv can install Python for you).
 
 ```bash
 # Install both commands, `undata` (CLI) and `undata-mcp` (MCP server), on your PATH
-uv tool install git+https://github.com/JOSETRA44/UNdata-mcp
-uv tool install "undata-mcp[export] @ git+https://github.com/JOSETRA44/UNdata-mcp"   # with Parquet export
+uv tool install undata-mcp
+uv tool install "undata-mcp[export]"   # with Parquet export
 
 # Or try it once without installing
-uvx --from git+https://github.com/JOSETRA44/UNdata-mcp undata wdi PER --years 2020:2023
+uvx --from undata-mcp undata wdi PER --years 2020:2023
 ```
+
+To run the development version instead, install from GitHub:
+`uv tool install git+https://github.com/JOSETRA44/UNdata-mcp`.
 
 From a local clone you can also run `./install.sh` (macOS/Linux, `--export` for Parquet) or
 `./install.ps1` (Windows, `-Export`), which call `uv tool install` for you. If your shell cannot find
