@@ -75,6 +75,26 @@ def test_server_starts_and_lists_everything(tmp_path):
     assert {str(r.uri) for r in resources.resources} == EXPECTED_RESOURCES
 
 
+def test_handshake_reports_this_package_version(tmp_path):
+    # Regression: FastMCP has no version argument, so serverInfo.version used
+    # to be the MCP SDK's version (e.g. "1.28.1") instead of undata-mcp's.
+    import tomllib
+    from pathlib import Path
+
+    pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    expected = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+
+    async def main():
+        with anyio.fail_after(60):
+            async with stdio_client(_server(tmp_path)) as (read, write):
+                async with ClientSession(read, write) as session:
+                    return await session.initialize()
+
+    init = anyio.run(main)
+    assert init.serverInfo.name == "UNdata Statistics"
+    assert init.serverInfo.version == expected
+
+
 def test_resource_content_is_served(tmp_path):
     async def body(session: ClientSession):
         return await session.read_resource("undata://wdi-series-catalog")  # type: ignore[arg-type]

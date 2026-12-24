@@ -71,6 +71,81 @@ def test_registry_dimensions_match_dsd(http, live_flows, flow_id):
     assert [name for _, name in sorted(dims)] == DATAFLOWS[flow_id].dimensions
 
 
+def test_wdi_catalog_codes_exist_on_undata(http, live_flows):
+    """The curated WDI catalog uses real UNdata codes with UNdata's own names.
+
+    tests/data/wdi_series_names.json is the offline copy of these names; if
+    this fails, UNdata changed its codelist and that file needs refreshing.
+    """
+    from undata_mcp.reference import WDI_CATALOG
+
+    dsd = live_flows["DF_UNDATA_WDI"]["structure"]["urn"].split("=", 1)[1]
+    agency, rest = dsd.split(":", 1)
+    dsd_id, version = rest.rstrip(")").split("(")
+    resp = http.get(
+        f"/datastructure/{agency}/{dsd_id}/{version}",
+        params={"references": "children"},
+        headers={"Accept": "application/xml"},
+    )
+    resp.raise_for_status()
+    root = ET.fromstring(resp.content)
+    names: dict[str, str] = {}
+    for code in root.iter():
+        if code.tag.endswith("}Code") and code.get("id"):
+            label = next((n.text or "" for n in code if n.tag.endswith("}Name")), "")
+            names[code.get("id", "")] = label
+    for _, code, ours in WDI_CATALOG:
+        print(f"{code:<21} ours={ours!r} undata={names.get(code)!r}")
+    missing = [code for _, code, _ in WDI_CATALOG if code not in names]
+    assert not missing, f"catalog codes unknown to UNdata: {missing}"
+    renamed = {code: (ours, names[code]) for _, code, ours in WDI_CATALOG if ours != names[code]}
+    assert not renamed, f"catalog names differ from UNdata's: {renamed}"
+
+
+def test_mcp_server_answers_repeated_calls():
+    """The cookie bug: through the real server, call after call must answer.
+
+    Uses the Energy dataset (see the module docstring). Before the fix in
+    0.2.0, the second call hung until the timeout.
+    """
+    import os
+    import sys
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    # The SDK starts the server with a minimal environment; keep any proxy and
+    # custom CA bundle, or the server cannot get out of a proxied network.
+    ca_vars = {"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE"}
+    proxy = {
+        k: v
+        for k, v in os.environ.items()
+        if k.lower().endswith("_proxy") or k.upper() in ca_vars
+    }
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-c", "from undata_mcp.server import main; main()"],
+        env={**proxy, "UNDATA_CACHE_BACKEND": "memory", "UNDATA_CACHE_TTL": "0"},
+    )
+
+    async def run():
+        with anyio.fail_after(240):
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    return [
+                        await session.call_tool(
+                            "undata_query",
+                            {"flow_ref": "energy", "key": key, "start_year": "2019",
+                             "end_year": "2020", "limit": 5},
+                        )
+                        for key in ("A.604..", "A.076..", "A.032..", "A.604..")
+                    ]
+
+    for result in anyio.run(run):
+        assert not result.isError, result.content
+
+
 def test_client_answers_consecutive_data_requests():
     """One client, several queries: what the long-lived MCP server does."""
 

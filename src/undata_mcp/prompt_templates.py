@@ -15,7 +15,7 @@ Steps:
 1. Call `undata_get_country_profile` for country='{country}', year='{year}'
 2. Identify key indicators:
    - Economic: NY_GDP_PCAP_CD (GDP per capita), NY_GDP_MKTP_KD_ZG (GDP growth), FP_CPI_TOTL_ZG (inflation)
-   - Poverty: SI_POV_DDAY ($2.15/day), SI_POV_GINI (Gini), SI_POV_NAHC (national poverty line)
+   - Poverty: SI_POV_DDAY (international poverty line), SI_POV_GINI (Gini), SI_POV_NAHC (national poverty line)
    - Health: SP_DYN_LE00_IN (life expectancy), SH_DYN_MORT (under-5 mortality)
    - Education: SE_ADT_LITR_ZS (literacy), SE_PRM_ENRR (primary enrollment)
    - Population: SP_POP_TOTL (total), SP_POP_GROW (growth rate)
@@ -69,11 +69,11 @@ Steps:
 Key indicators to include (use latest available year for each):
 - GDP per capita PPP (NY_GDP_PCAP_PP_CD)
 - GDP growth % (NY_GDP_MKTP_KD_ZG)
-- Poverty rate $2.15/day (SI_POV_DDAY)
+- Poverty rate at the international poverty line (SI_POV_DDAY)
 - Gini coefficient (SI_POV_GINI)
 - Life expectancy (SP_DYN_LE00_IN)
 - Primary school enrollment (SE_PRM_ENRR)
-- Internet users % (IT_NET_USER_ZS)
+- Internet users per 100 people (IT_NET_USER_P2)
 
 5. Narrative: similarities, key differences, regional context"""
 
