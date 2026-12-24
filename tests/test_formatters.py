@@ -166,3 +166,25 @@ class TestFormatMdgData:
         result = format_mdg_data([])
         assert result["series_count"] == 0
         assert result["row_count"] == 0
+
+    def test_single_unit_is_reported_at_series_level(self):
+        result = format_mdg_data(parse_csv_data(_MDG_CSV))
+        assert result["by_series"]["1_1"]["unit"] == "_T"
+        assert "unit" not in result["by_series"]["1_1"]["data"][0]
+
+    def test_mixed_units_are_not_labelled_with_the_first_one(self):
+        # Regression: the series-level unit was the first row's, so the
+        # NUMBER observation below was shown as a percentage.
+        csv_text = (
+            "DATAFLOW,FREQ,SERIES,UNIT,LOCATION,AGE_GROUP,SEX,REF_AREA,SOURCE_TYPE,"
+            "TIME_PERIOD,OBS_VALUE\n"
+            "IAEG:DF_UNDATA_MDG(1.2),A,6_1,PT,_T,_T,_T,PER,_T,2010,0.4\n"
+            "IAEG:DF_UNDATA_MDG(1.2),A,6_1,NUMBER,_T,_T,_T,PER,_T,2010,65000\n"
+        )
+        info = format_mdg_data(parse_csv_data(csv_text))["by_series"]["6_1"]
+        assert info["unit"] is None
+        assert info["units"] == ["NUMBER", "PT"]
+        assert {(d["unit"], d["value"]) for d in info["data"]} == {
+            ("PT", 0.4),
+            ("NUMBER", 65000.0),
+        }

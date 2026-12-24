@@ -117,11 +117,21 @@ def format_wdi_latest(rows: list[dict]) -> dict:
 # ------------------------------------------------------------------
 
 def format_mdg_data(rows: list[dict]) -> dict:
-    """Pivot MDG rows into {series: {unit, data: [{year, value, ...}]}} structure."""
+    """Pivot MDG rows into {series: {unit, data: [{year, value, ...}]}} structure.
+
+    UNIT is a dimension of the MDG dataflow, so one series can come back in
+    several units. ``unit`` is the series' unit only when all its rows share
+    it; otherwise it is ``None``, ``units`` lists them all and every entry
+    carries its own ``unit``. (It used to be the first row's unit, which put
+    values in other units under the wrong label.)
+    """
     if not rows:
         return {"by_series": {}, "series_count": 0, "row_count": 0}
 
     by_series: dict[str, dict] = {}
+    units_by_series: dict[str, set[str]] = {}
+    for row in rows:
+        units_by_series.setdefault(row.get("SERIES", ""), set()).add(row.get("UNIT", ""))
 
     for row in rows:
         series = row.get("SERIES", "")
@@ -131,11 +141,18 @@ def format_mdg_data(rows: list[dict]) -> dict:
         sex = row.get("SEX", "")
         age = row.get("AGE_GROUP", "")
         location = row.get("LOCATION", "")
+        units = units_by_series[series]
 
         if series not in by_series:
-            by_series[series] = {"unit": unit, "data": []}
+            by_series[series] = {
+                "unit": unit if len(units) == 1 else None,
+                "units": sorted(units),
+                "data": [],
+            }
 
         entry: dict = {"year": year, "value": value}
+        if len(units) > 1:
+            entry["unit"] = unit
         # Only include breakdown dims when they carry real information
         if sex and sex not in ("_T", ""):
             entry["sex"] = sex

@@ -12,7 +12,11 @@ API_GUIDE = """# UNdata SDMX API — Quick Reference
 ## Base URL
 `https://data.un.org/ws/rest/`
 
-## Available Dataflows (15 total)
+## Main Dataflows
+UNdata served 15 dataflows on 2026-12-24 (seven more from Eurostat: national
+accounts and SEEA). The full, current list comes from `undata_list_dataflows`
+(`undata dataflows`). The ones this tool knows:
+
 | ID | Agency | Description |
 |----|--------|-------------|
 | DF_UNDATA_WDI | WB | World Development Indicators (World Bank) |
@@ -36,8 +40,13 @@ Always use `Accept: text/csv` header — most reliable.
 Use query params: `?startPeriod=2018&endPeriod=2023`
 
 ## Known Limitations
-- Specific series in key (e.g., `A.NY_GDP_PCAP_CD.PER`) causes HTTP 500 for some flows
-- Solution: leave SERIES blank and filter client-side
+- The WDI tools leave SERIES blank and filter client-side. Whether a specific
+  series in the key (e.g., `A.NY_GDP_PCAP_CD.PER`) works could not be checked:
+  on 2026-12-24 every WDI request failed with HTTP 500, with or without a series.
+- Values are as published: multiply OBS_VALUE by 10^UNIT_MULT (Energy uses
+  UNIT_MULT=3, i.e. thousands, for some rows).
+- The WDI copy on UNdata is an older World Bank vintage: e.g. SI_POV_DDAY is the
+  $1.25-a-day line and newer codes such as IT_NET_USER_ZS do not exist.
 - SDG (DF_SDG_GLH) has 15 dimensions — complex to query
 - Annual data (FREQ=A) is more complete than monthly/quarterly
 """
@@ -116,41 +125,41 @@ WDI_CATALOG: tuple[tuple[str, str, str], ...] = (
     ('Economic', 'NY_GDP_MKTP_CD', 'GDP (current US$)'),
     ('Economic', 'NY_GDP_MKTP_PP_CD', 'GDP, PPP (current international $)'),
     ('Economic', 'NY_GDP_PCAP_CD', 'GDP per capita (current US$)'),
-    ('Economic', 'NY_GDP_PCAP_PP_CD', 'GDP per capita, PPP (international $)'),
+    ('Economic', 'NY_GDP_PCAP_PP_CD', 'GDP per capita, PPP (current international $)'),
     ('Economic', 'NY_GDP_MKTP_KD_ZG', 'GDP growth (annual %)'),
-    ('Economic', 'NE_EXP_GNFS_ZS', 'Exports of goods/services (% of GDP)'),
-    ('Economic', 'NE_IMP_GNFS_ZS', 'Imports of goods/services (% of GDP)'),
+    ('Economic', 'NE_EXP_GNFS_ZS', 'Exports of goods and services (% of GDP)'),
+    ('Economic', 'NE_IMP_GNFS_ZS', 'Imports of goods and services (% of GDP)'),
     ('Economic', 'FP_CPI_TOTL_ZG', 'Inflation, consumer prices (annual %)'),
-    ('Economic', 'SL_UEM_TOTL_ZS', 'Unemployment, total (% of labor force)'),
+    ('Economic', 'SL_UEM_TOTL_ZS', 'Unemployment, total (% of total labor force)'),
     ('Economic', 'GC_TAX_TOTL_GD_ZS', 'Tax revenue (% of GDP)'),
-    ('Poverty & Inequality', 'SI_POV_DDAY', 'Poverty headcount $2.15/day (% population)'),
-    ('Poverty & Inequality', 'SI_POV_NAHC', 'Poverty headcount, national lines (%)'),
-    ('Poverty & Inequality', 'SI_POV_GINI', 'Gini index (income inequality)'),
-    ('Poverty & Inequality', 'NY_GNP_PCAP_CD', 'GNI per capita, Atlas method (US$)'),
-    ('Demographics', 'SP_POP_TOTL', 'Population, total'),
+    ('Poverty & Inequality', 'SI_POV_DDAY', 'Poverty headcount ratio at $1.25 a day (PPP) (% of population)'),
+    ('Poverty & Inequality', 'SI_POV_NAHC', 'Poverty headcount ratio at national poverty line (% of population)'),
+    ('Poverty & Inequality', 'SI_POV_GINI', 'GINI index'),
+    ('Poverty & Inequality', 'NY_GNP_PCAP_CD', 'GNI per capita, Atlas method (current US$)'),
+    ('Demographics', 'SP_POP_TOTL', 'Population (Total)'),
     ('Demographics', 'SP_POP_GROW', 'Population growth (annual %)'),
     ('Demographics', 'SP_DYN_LE00_IN', 'Life expectancy at birth, total (years)'),
-    ('Demographics', 'SP_DYN_TFRT_IN', 'Fertility rate (births per woman)'),
-    ('Demographics', 'SP_DYN_IMRT_IN', 'Infant mortality rate (per 1,000 live births)'),
+    ('Demographics', 'SP_DYN_TFRT_IN', 'Fertility rate, total (births per woman)'),
+    ('Demographics', 'SP_DYN_IMRT_IN', 'Mortality rate, infant (per 1,000 live births)'),
     ('Demographics', 'SP_URB_TOTL_IN_ZS', 'Urban population (% of total)'),
-    ('Education', 'SE_ADT_LITR_ZS', 'Literacy rate, adult total (%)'),
+    ('Education', 'SE_ADT_LITR_ZS', 'Literacy rate, adult total (% of people ages 15 and above)'),
     ('Education', 'SE_PRM_ENRR', 'School enrollment, primary (% gross)'),
     ('Education', 'SE_SEC_ENRR', 'School enrollment, secondary (% gross)'),
     ('Education', 'SE_TER_ENRR', 'School enrollment, tertiary (% gross)'),
-    ('Education', 'SE_XPD_TOTL_GD_ZS', 'Government expenditure on education (% of GDP)'),
-    ('Health', 'SH_XPD_CHEX_GD_ZS', 'Current health expenditure (% of GDP)'),
-    ('Health', 'SH_DYN_MORT', 'Under-5 mortality rate (per 1,000 live births)'),
-    ('Health', 'SH_STA_MALN_ZS', 'Malnutrition prevalence (% under 5)'),
-    ('Health', 'SH_HIV_INCD', 'Incidence of HIV (per 1,000 uninfected population)'),
+    ('Education', 'SE_XPD_TOTL_GD_ZS', 'Public spending on education, total (% of GDP)'),
+    ('Health', 'SH_XPD_TOTL_ZS', 'Health expenditure, total (% of GDP)'),
+    ('Health', 'SH_DYN_MORT', 'Mortality rate, under-5 (per 1,000 live births)'),
+    ('Health', 'SH_STA_MALN_ZS', 'Malnutrition prevalence, weight for age (% of children under 5)'),
+    ('Health', 'SH_DYN_AIDS_ZS', 'Prevalence of HIV, total (% of population ages 15-49)'),
     ('Environment', 'EN_ATM_CO2E_KT', 'CO2 emissions (kt)'),
     ('Environment', 'EN_ATM_CO2E_PC', 'CO2 emissions (metric tons per capita)'),
     ('Environment', 'EG_ELC_ACCS_ZS', 'Access to electricity (% of population)'),
     ('Environment', 'EG_USE_PCAP_KG_OE', 'Energy use (kg of oil equivalent per capita)'),
-    ('Finance & Trade', 'DT_DOD_DECT_CD', 'External debt stocks, total (current US$)'),
-    ('Finance & Trade', 'BX_KLT_DINV_CD_WD', 'FDI net inflows (BoP, current US$)'),
+    ('Finance & Trade', 'DT_DOD_DECT_CD', 'External debt stocks, total (DOD, current US$)'),
+    ('Finance & Trade', 'BX_KLT_DINV_CD_WD', 'Foreign direct investment, net inflows (BoP, current US$)'),
     ('Finance & Trade', 'MS_MIL_XPND_GD_ZS', 'Military expenditure (% of GDP)'),
     ('Finance & Trade', 'TX_VAL_TECH_MF_ZS', 'High-technology exports (% of manufactured exports)'),
-    ('Technology', 'IT_NET_USER_ZS', 'Individuals using the Internet (% of population)'),
+    ('Technology', 'IT_NET_USER_P2', 'Internet users (per 100 people)'),
     ('Technology', 'IT_CEL_SETS_P2', 'Mobile cellular subscriptions (per 100 people)'),
 )
 

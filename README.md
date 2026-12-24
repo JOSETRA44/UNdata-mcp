@@ -131,10 +131,23 @@ Everything is optional. Set environment variables or put them in a `.env` file (
   wrong country code. Network problems and timeouts are reported the same way.
 - **Unknown dataset.** A dataset id that UNdata does not know is reported as "Not found on UNdata",
   not as an empty result.
-- **UNdata outages.** UNdata sometimes fails on its side for a whole dataset. On 11 December 2026,
-  for example, every WDI and MDG data request we tried got HTTP 500 after about 16 seconds, while
-  the dataset list and the Energy dataset kept working. The tool reports this as a UNdata server
-  error; there is nothing to fix on your side, so try again later.
+- **UNdata outages.** UNdata sometimes fails on its side for a whole dataset. On 11 and again on
+  24 December 2026, every WDI and MDG data request we tried (Peru, Brazil, United States, any
+  period, with or without a series in the key) got HTTP 500 after about 16 seconds, while the
+  dataset list and the Energy dataset kept working. The WDI and MDG tools therefore return a
+  "UNdata server error" until UNdata fixes this; there is nothing to fix on your side.
+- **Older WDI vintage.** UNdata's copy of the World Development Indicators is older than the
+  World Bank's current release. Its codes and names differ: `SI_POV_DDAY` is the poverty headcount
+  at **$1.25 a day (PPP)**, and newer World Bank codes such as `IT_NET_USER_ZS`,
+  `SH_XPD_CHEX_GD_ZS` or `SH_HIV_INCD` do not exist there. The names in `undata catalog` are
+  UNdata's own names for its codes (checked against its codelist on 24 December 2026, and every
+  week by the live tests).
+- **Unit multipliers.** Values are returned as UNdata publishes them. Rows from `undata query`
+  keep the `UNIT_MULT` column: multiply `OBS_VALUE` by 10^`UNIT_MULT` (the Energy dataset uses
+  `3`, thousands, for some rows). The WDI tools return values only; whether UNdata's WDI uses a
+  non-zero multiplier could not be checked while WDI answers HTTP 500.
+- **MDG units.** A series can come back in more than one unit. Then the series has no single
+  `unit`, `units` lists them, and each value carries its own `unit`.
 - SDMX keys are positional (dimensions separated by dots). `undata datasets` and the API guide
   (`undata guide`) show the dimensions of each known dataset.
 

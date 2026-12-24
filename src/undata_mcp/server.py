@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
+from . import __version__
 from .client import UNdataClient
 from .config import get_settings
 from .prompts.analysis import register_prompts
@@ -25,6 +26,10 @@ def create_app() -> FastMCP:
             yield
 
     mcp = FastMCP("UNdata Statistics", lifespan=lifespan)
+    # FastMCP takes no version argument, and the low-level server then reports
+    # the *MCP SDK's* version as serverInfo.version in the initialize handshake
+    # (e.g. "1.28.1"). Clients would see that instead of this package's version.
+    mcp._mcp_server.version = __version__
 
     register_dataflow_tools(mcp, client)
     register_wdi_tools(mcp, client)
